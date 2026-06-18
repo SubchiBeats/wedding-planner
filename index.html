@@ -150,6 +150,28 @@
   .countdown .unit b{font-family:var(--serif);font-size:32px;display:block;color:var(--gold);}
   .countdown .unit span{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);}
 
+  /* hero banner (Overview) */
+  .hero{display:grid;grid-template-columns:320px 1fr;gap:0;background:linear-gradient(135deg,#fff,#fdf2ef 60%,#f1f4ec);
+    border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;margin-bottom:18px;min-height:280px;}
+  .hero-photo{position:relative;overflow:hidden;background:var(--blush);}
+  .hero-photo::after{content:"";position:absolute;inset:0;box-shadow:inset -40px 0 50px -30px rgba(255,255,255,.9);pointer-events:none;}
+  .hero-photo img{width:100%;height:100%;object-fit:cover;object-position:center 22%;display:block;}
+  .hero-text{padding:26px 30px;display:flex;flex-direction:column;justify-content:center;gap:8px;}
+  .hero-mono{font-family:var(--serif);font-size:12px;letter-spacing:.4em;text-transform:uppercase;color:var(--gold);}
+  .hero-names{font-family:var(--serif);font-size:clamp(30px,4vw,46px);line-height:1.05;color:var(--charcoal);margin:0;}
+  .hero-meta{display:flex;flex-wrap:wrap;gap:7px 16px;color:var(--muted);font-size:13.5px;margin-top:4px;}
+  .hero-count{margin-top:10px;align-self:flex-start;background:linear-gradient(135deg,var(--gold),var(--champagne));color:#fff;
+    font-weight:700;font-size:13px;padding:7px 16px;border-radius:999px;box-shadow:var(--shadow-sm);}
+  .hero.no-photo{grid-template-columns:1fr;min-height:0;text-align:center;background:linear-gradient(135deg,#fff,#fdf2ef);}
+  .hero.no-photo .hero-photo{display:none;}
+  .hero.no-photo .hero-text{align-items:center;}
+  .hero.no-photo .hero-count{align-self:center;}
+  @media(max-width:680px){
+    .hero{grid-template-columns:1fr;}
+    .hero-photo{height:300px;}
+    .hero-photo::after{box-shadow:inset 0 -40px 50px -30px rgba(255,255,255,.9);}
+  }
+
   /* progress */
   .progress-row{margin:14px 0;}
   .progress-row .top{display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px;}
@@ -381,6 +403,7 @@
     <div class="setup-bar" id="setupBar"></div>
     <div class="setup-actions">
       <button class="btn" onclick="openSetup()">&#9998; Edit Wedding Details</button>
+      <button class="btn" id="acctBtn" onclick="openAccount()" style="display:none">&#9729; Sign in to sync</button>
       <button class="btn ghost" onclick="confirmReset()">&#8634; Reset Demo Data</button>
     </div>
   </header>
@@ -486,11 +509,12 @@ function minToTime(mins){
 }
 
 /* ============================================================
-   3. PERSISTENCE
+   3. PERSISTENCE  (localStorage first; optional Supabase cloud sync)
    ============================================================ */
 function save(){
   try{ localStorage.setItem(STORE_KEY, JSON.stringify(DB)); }
   catch(e){ toast("Could not save (storage full?)","bad"); }
+  scheduleCloudPush();   // no-op unless the user is signed in
 }
 function load(){
   try{
@@ -498,6 +522,87 @@ function load(){
     if(raw){ DB = JSON.parse(raw); return true; }
   }catch(e){ console.warn("load failed",e); }
   return false;
+}
+
+/* ----------  Optional cloud sync (Supabase)  ----------
+   This is 100% optional: the app is fully local-first and works offline with no
+   account. If SUPABASE.url is set and the user signs in, their planner is backed
+   up to their own row in Supabase (protected by Row-Level Security) and synced
+   across devices. The publishable key below is safe to ship in client code —
+   it only works alongside RLS policies. See SUPABASE_SETUP.md for the 1 SQL script.
+*/
+const SUPABASE = {
+  url: "",   // e.g. "https://YOUR-REF.supabase.co" — set this to switch cloud sync on
+  anonKey: "sb_publishable_BhccKqa2o967MrqUfZeqDA_gdA5zz-x",
+  table: "planners"
+};
+const SESSION_KEY = "bunnysBigDay.session";
+let SESSION = null;        // {access_token, refresh_token, expires_at, user:{id,email}}
+let pushTimer = null;
+function cloudEnabled(){ return !!SUPABASE.url; }
+
+function authHeaders(useToken){
+  const h={ "apikey":SUPABASE.anonKey, "Content-Type":"application/json" };
+  if(useToken && SESSION) h["Authorization"]="Bearer "+SESSION.access_token;
+  return h;
+}
+async function sbJSON(path,opts){
+  const res=await fetch(SUPABASE.url+path,opts);
+  let body=null; try{ body=await res.json(); }catch(_){}
+  if(!res.ok) throw new Error((body&&(body.msg||body.error_description||body.message||body.error||body.error_code))||("Request failed ("+res.status+")"));
+  return body;
+}
+function setSession(data){
+  SESSION={ access_token:data.access_token, refresh_token:data.refresh_token,
+    expires_at: Date.now()+(num(data.expires_in||3600)*1000),
+    user: data.user?{id:data.user.id,email:data.user.email}:(SESSION&&SESSION.user) };
+  try{ localStorage.setItem(SESSION_KEY,JSON.stringify(SESSION)); }catch(_){}
+}
+function clearSession(){ SESSION=null; try{ localStorage.removeItem(SESSION_KEY); }catch(_){} }
+function loadSession(){ try{ const r=localStorage.getItem(SESSION_KEY); if(r) SESSION=JSON.parse(r); }catch(_){} }
+async function authRefresh(){
+  if(!SESSION||!SESSION.refresh_token) return false;
+  try{ setSession(await sbJSON("/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:authHeaders(false),body:JSON.stringify({refresh_token:SESSION.refresh_token})})); return true; }
+  catch(e){ clearSession(); return false; }
+}
+async function ensureFreshToken(){ if(SESSION && Date.now()>SESSION.expires_at-60000) await authRefresh(); }
+async function authSignIn(email,password){ setSession(await sbJSON("/auth/v1/token?grant_type=password",{method:"POST",headers:authHeaders(false),body:JSON.stringify({email,password})})); }
+async function authSignUp(email,password){
+  const d=await sbJSON("/auth/v1/signup",{method:"POST",headers:authHeaders(false),body:JSON.stringify({email,password})});
+  if(d.access_token) setSession(d);            // session present only if email confirmation is OFF
+  return d;
+}
+async function authSignOut(){ try{ if(SESSION) await fetch(SUPABASE.url+"/auth/v1/logout",{method:"POST",headers:authHeaders(true)}); }catch(_){} clearSession(); }
+
+async function cloudPush(){
+  if(!SESSION) throw new Error("Not signed in");
+  await ensureFreshToken();
+  const res=await fetch(SUPABASE.url+"/rest/v1/"+SUPABASE.table+"?on_conflict=user_id",{
+    method:"POST",
+    headers:Object.assign(authHeaders(true),{ "Prefer":"resolution=merge-duplicates,return=minimal" }),
+    body:JSON.stringify({ user_id:SESSION.user.id, data:DB, updated_at:new Date().toISOString() })
+  });
+  if(!res.ok) throw new Error("Cloud save failed ("+res.status+")");
+}
+async function cloudPull(){
+  if(!SESSION) throw new Error("Not signed in");
+  await ensureFreshToken();
+  const res=await fetch(SUPABASE.url+"/rest/v1/"+SUPABASE.table+"?select=data,updated_at&user_id=eq."+SESSION.user.id,{headers:authHeaders(true)});
+  if(!res.ok) throw new Error("Cloud load failed ("+res.status+")");
+  const rows=await res.json();
+  return (rows&&rows[0])||null;
+}
+function scheduleCloudPush(){
+  if(!cloudEnabled()||!SESSION) return;
+  clearTimeout(pushTimer);
+  pushTimer=setTimeout(()=>{ cloudPush().then(()=>setSyncStatus("Synced ✓")).catch(()=>setSyncStatus("Sync error",true)); },1500);
+}
+function setSyncStatus(msg,bad){ const b=$("#acctBtn"); if(b&&SESSION) b.title=msg; if(bad) toast(msg,"warn"); }
+function updateAccountBtn(){
+  const b=$("#acctBtn"); if(!b) return;
+  if(!cloudEnabled()){ b.style.display="none"; return; }
+  b.style.display="";
+  b.innerHTML = SESSION&&SESSION.user ? `&#9729; ${esc(SESSION.user.email||"Account")}` : "&#9729; Sign in to sync";
 }
 
 /* ============================================================
@@ -812,6 +917,90 @@ document.addEventListener("keydown",e=>{
 /* confirm helper */
 function confirmAction(msg, fn){ if(window.confirm(msg)) fn(); }
 
+/* ----------  Account / cloud-sync modal  ---------- */
+function showModal(title,bodyHTML,footerHTML){
+  $("#modalTitle").textContent=title;
+  $("#modalBody").innerHTML=bodyHTML;
+  $("#modalFooter").innerHTML=footerHTML||"";
+  modalSaveHandler=null;
+  $("#modalBack").classList.add("open");
+}
+let authMode="signin";
+function openAccount(){
+  if(!cloudEnabled()){
+    showModal("Cloud sync","<p class=\"note-line\">Cloud sync isn't set up for this copy yet. Your planner is saved privately in this browser.</p>","<button class=\"btn ghost\" onclick=\"closeModal()\">Close</button>");
+    return;
+  }
+  if(SESSION&&SESSION.user) showModal("Your account",signedInPanel(),"<button class=\"btn ghost\" onclick=\"closeModal()\">Close</button>");
+  else { authMode="signin"; showModal("Sign in to sync",authPanel(),""); }
+}
+function authPanel(){
+  const signin=authMode==="signin";
+  return `
+    <div class="seg" style="margin-bottom:14px">
+      <button class="${signin?'on':''}" onclick="setAuthMode('signin')">Sign in</button>
+      <button class="${!signin?'on':''}" onclick="setAuthMode('signup')">Create account</button>
+    </div>
+    <div class="field" style="margin-bottom:10px"><label for="authEmail">Email</label><input type="email" id="authEmail" autocomplete="email" placeholder="you@email.com"></div>
+    <div class="field" style="margin-bottom:6px"><label for="authPass">Password</label><input type="password" id="authPass" autocomplete="${signin?'current-password':'new-password'}" placeholder="${signin?'Your password':'At least 6 characters'}"></div>
+    <div id="authMsg" class="note-line" style="min-height:18px;color:var(--bad)"></div>
+    <p class="note-line" style="margin-top:4px">Your planner stays in this browser and only syncs to your private account. Nothing is shared publicly.</p>
+    <div style="display:flex;gap:9px;margin-top:14px">
+      <button class="btn ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn primary" style="flex:1" onclick="${signin?'doSignIn()':'doSignUp()'}">${signin?'Sign in':'Create account & sync'}</button>
+    </div>`;
+}
+function setAuthMode(m){ authMode=m; showModal(m==="signin"?"Sign in to sync":"Create your account",authPanel(),""); }
+function authMsg(t){ const e=$("#authMsg"); if(e) e.textContent=t||""; }
+function signedInPanel(){
+  return `
+    <p style="margin:0 0 4px">Signed in as <b>${esc(SESSION.user.email||"you")}</b>.</p>
+    <p class="note-line">Your planner backs up automatically as you make changes. You can also sync manually or pull the latest from another device.</p>
+    <div style="display:flex;flex-direction:column;gap:9px;margin-top:14px">
+      <button class="btn primary" onclick="doCloudPush()">&#9729; Back up now</button>
+      <button class="btn" onclick="doCloudPull()">&#8595; Load latest from cloud</button>
+      <button class="btn danger" onclick="doSignOut()">Sign out</button>
+    </div>`;
+}
+async function doSignIn(){
+  const email=($("#authEmail").value||"").trim(), pass=$("#authPass").value||"";
+  if(!email||!pass){ authMsg("Enter your email and password."); return; }
+  authMsg("Signing in…");
+  try{ await authSignIn(email,pass); await afterSignIn(); }
+  catch(e){ authMsg(e.message||"Sign-in failed."); }
+}
+async function doSignUp(){
+  const email=($("#authEmail").value||"").trim(), pass=$("#authPass").value||"";
+  if(!email||pass.length<6){ authMsg("Enter a valid email and a password of at least 6 characters."); return; }
+  authMsg("Creating your account…");
+  try{
+    await authSignUp(email,pass);
+    if(!SESSION){ authMsg("Account created — check your email to confirm, then sign in."); return; }
+    await afterSignIn();
+  }catch(e){ authMsg(e.message||"Sign-up failed."); }
+}
+async function afterSignIn(){
+  let cloud=null; try{ cloud=await cloudPull(); }catch(_){}
+  closeModal(); updateAccountBtn();
+  if(cloud&&cloud.data){
+    if(window.confirm("Found a saved planner in your account. Load it into this browser?\n\nOK = use the cloud copy · Cancel = keep this browser's data and update the cloud.")){
+      DB=normalize(cloud.data); save(); renderSetup(); renderActive(); toast("Loaded from your account","good");
+    } else { cloudPush().then(()=>toast("Cloud updated from this device","good")).catch(()=>{}); }
+  } else {
+    cloudPush().then(()=>toast("Signed in — your planner is now syncing","good")).catch(()=>toast("Signed in","good"));
+  }
+}
+function doCloudPush(){ cloudPush().then(()=>{ closeModal(); toast("Backed up to your account","good"); }).catch(e=>toast(e.message||"Back-up failed","bad")); }
+function doCloudPull(){
+  cloudPull().then(row=>{
+    if(!row||!row.data){ toast("No cloud copy found yet","warn"); return; }
+    if(window.confirm("Replace this browser's planner with the latest from your account?")){
+      DB=normalize(row.data); save(); renderSetup(); renderActive(); closeModal(); toast("Loaded latest from cloud","good");
+    }
+  }).catch(e=>toast(e.message||"Load failed","bad"));
+}
+async function doSignOut(){ await authSignOut(); closeModal(); updateAccountBtn(); toast("Signed out","good"); }
+
 /* ============================================================
    9. TOAST
    ============================================================ */
@@ -849,6 +1038,23 @@ function renderOverview(){
 
   const panel=$("#tab-overview");
   panel.innerHTML=`
+    <div class="hero" id="hero">
+      <div class="hero-photo">
+        <img src="assets/couple.webp" alt="${esc(DB.setup.couple||"The couple")}" loading="lazy"
+             onerror="this.closest('.hero').classList.add('no-photo')" />
+      </div>
+      <div class="hero-text">
+        <div class="hero-mono">The Wedding Of</div>
+        <h2 class="hero-names">${esc(DB.setup.couple||"Our Celebration")}</h2>
+        <div class="hero-meta">
+          ${DB.setup.date?`<span>&#128197; ${esc(fmtDate(DB.setup.date))}</span>`:""}
+          ${DB.setup.city?`<span>&#128205; ${esc(DB.setup.city)}</span>`:""}
+          ${DB.setup.vibe?`<span>&#10086; ${esc(DB.setup.vibe)}</span>`:""}
+        </div>
+        ${d!=null&&d>=0?`<div class="hero-count">${d} day${d===1?"":"s"} to go</div>`:(d!=null&&d<0?`<div class="hero-count">Just married &#128156;</div>`:"")}
+      </div>
+    </div>
+
     <div class="section-head"><div><h2>Overview</h2><div class="sub">Everything at a glance for ${esc(DB.setup.couple||"your big day")}.</div></div></div>
 
     <div class="card" style="text-align:center;margin-bottom:16px;">
@@ -882,6 +1088,10 @@ function renderOverview(){
       </div>
     </div>
   `;
+  // Watchdog: if the hero photo never loads (missing or slow), collapse the hero
+  // to a clean text-only banner instead of leaving an empty frame.
+  const hImg=panel.querySelector(".hero img");
+  if(hImg){ setTimeout(()=>{ const h=panel.querySelector(".hero"); if(h && (!hImg.complete || hImg.naturalWidth===0)) h.classList.add("no-photo"); },2500); }
 }
 function statCard(label,value,note,accent,corner){
   return `<div class="card stat accent-${accent}">
@@ -1970,9 +2180,13 @@ function normalize(d){
 function init(){
   if(load()) DB=normalize(DB);
   else { freshDemo(); save(); }
+  loadSession();
   buildTabs();
   renderSetup();
+  updateAccountBtn();
   switchTab("overview");
+  // if a session was restored, refresh the token quietly in the background
+  if(cloudEnabled() && SESSION){ authRefresh().then(ok=>{ if(ok) updateAccountBtn(); }); }
 }
 document.addEventListener("DOMContentLoaded",init);
 </script>
