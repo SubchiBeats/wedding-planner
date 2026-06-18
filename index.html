@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Everly &middot; Wedding Planning Dashboard</title>
+<title>Bunny's Big Day &middot; Wedding Planning Dashboard</title>
 <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-<meta name="description" content="Everly — an elegant, self-contained wedding planning dashboard: guests, seating, budget, timeline, vendors, checklist, and export. Your data stays in your browser." />
+<meta name="description" content="Bunny's Big Day — an elegant, self-contained wedding planning dashboard: guests, visual seating floor-plan, budget, timeline, vendors, checklist, and export. Your data stays in your browser." />
 <meta name="color-scheme" content="light" />
 <!--
-  Everly — a single-file wedding planning dashboard.
+  Bunny's Big Day — a single-file wedding planning dashboard.
   No build tools, no frameworks, no CDNs, no backend. Just open index.html.
   All data lives in localStorage under the key defined by STORE_KEY.
   Architecture:
@@ -212,6 +212,78 @@
   .pool-list .g{display:inline-flex;align-items:center;gap:7px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px 8px 5px 11px;font-size:12.5px;cursor:grab;box-shadow:var(--shadow-sm);}
   .pool-list .g select{border:1px solid var(--line);border-radius:999px;font-size:11px;padding:2px 4px;}
 
+  /* ----------  Floor-plan builder  ---------- */
+  .fp-toolbar{display:flex;gap:7px;flex-wrap:wrap;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;box-shadow:var(--shadow-sm);margin-bottom:12px;}
+  .fp-toolbar .grp{display:flex;gap:5px;align-items:center;flex-wrap:wrap;}
+  .fp-toolbar .sep{width:1px;align-self:stretch;background:var(--line);margin:0 3px;}
+  .fp-toolbar .lbl{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-right:2px;}
+  .add-btn{border:1px solid var(--line);background:var(--ivory);border-radius:10px;cursor:pointer;padding:6px 9px;font-size:12px;font-weight:600;color:var(--charcoal);display:inline-flex;align-items:center;gap:6px;transition:.15s;}
+  .add-btn:hover{border-color:var(--sage);background:#f1f4ec;transform:translateY(-1px);}
+  .add-btn .gly{width:18px;height:18px;display:inline-grid;place-items:center;}
+  .add-btn .gly svg{width:18px;height:18px;}
+
+  .fp-stage-wrap{position:relative;border:1px solid var(--line);border-radius:var(--radius);overflow:auto;background:#fcf9f3;box-shadow:var(--shadow-sm);height:min(72vh,640px);}
+  .fp-canvas{position:relative;width:1160px;height:820px;transform-origin:0 0;
+    background-image:
+      linear-gradient(rgba(167,181,154,.18) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(167,181,154,.18) 1px,transparent 1px),
+      linear-gradient(rgba(167,181,154,.09) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(167,181,154,.09) 1px,transparent 1px);
+    background-size:80px 80px,80px 80px,16px 16px,16px 16px;
+  }
+  /* a table = wrapper holding the top + the ring of chairs */
+  .fp-item{position:absolute;cursor:grab;touch-action:none;user-select:none;}
+  .fp-item.dragging{cursor:grabbing;z-index:40;}
+  .fp-item.selected .fp-top{box-shadow:0 0 0 2px var(--sage-deep),0 6px 18px rgba(91,76,60,.16);}
+  .fp-top{position:absolute;inset:0;z-index:3;background:linear-gradient(160deg,#ffffff,#f7f1e8);border:1.5px solid #d8cdb9;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;box-shadow:var(--shadow-sm);}
+  .fp-top.round,.fp-top.oval{border-radius:50%;}
+  .fp-top.square,.fp-top.rect,.fp-top.head{border-radius:12px;}
+  .fp-item.over .fp-top{border-color:var(--bad);background:linear-gradient(160deg,#fff,#fbeeeb);}
+  .fp-name{font-family:var(--serif);font-size:14px;line-height:1.05;color:var(--charcoal);padding:0 6px;}
+  .fp-sub{font-size:10px;color:var(--muted);margin-top:1px;}
+  .fp-seat{position:absolute;width:26px;height:26px;border-radius:50%;border:1.5px solid #cbbfa9;background:#fdfbf6;
+    display:grid;place-items:center;font-size:8.5px;font-weight:600;color:var(--charcoal);overflow:hidden;line-height:1;text-align:center;box-shadow:inset 0 -1px 2px rgba(0,0,0,.04);}
+  .fp-seat.filled{background:linear-gradient(160deg,#eaf0e3,#dbe6cf);border-color:var(--sage);color:#46603a;}
+  .fp-seat.couple{background:linear-gradient(160deg,#fbe3e1,#f6cdce);border-color:var(--blush-deep);color:#9a565a;}
+  .fp-seat span{transform:scale(.92);max-width:24px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+  /* fixtures (dance floor, stage, bar…) */
+  .fp-fx{position:absolute;cursor:grab;touch-action:none;user-select:none;border-radius:12px;border:1.5px dashed #c9bca4;
+    display:grid;place-items:center;text-align:center;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#9a8e76;}
+  .fp-fx.selected{box-shadow:0 0 0 2px var(--sage-deep);}
+  .fp-fx.floor{background:repeating-linear-gradient(45deg,#f3ece0,#f3ece0 12px,#efe6d6 12px,#efe6d6 24px);color:#8a7d64;}
+  .fp-fx.stage{background:linear-gradient(160deg,#efe7f2,#e6dcec);border-color:#c3b2cc;color:#7b6a86;}
+  .fp-fx.bar{background:linear-gradient(160deg,#e9f0ea,#dbe8dd);border-color:#a9c2ad;color:#5a7b60;}
+  .fp-fx.gift{background:linear-gradient(160deg,#fbf1dd,#f6e7c5);border-color:#e0c98c;color:#9a7e3f;}
+  .fp-fx.other{background:linear-gradient(160deg,#f4f1ec,#eae4da);color:#8a7f6e;}
+
+  /* editor panel */
+  .fp-grid{display:grid;grid-template-columns:1fr 300px;gap:14px;align-items:start;}
+  .fp-editor{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-sm);padding:15px;position:sticky;top:64px;}
+  .fp-editor h3{font-size:18px;margin-bottom:3px;}
+  .fp-editor .hint{font-size:12px;color:var(--muted);margin-bottom:12px;}
+  .fp-editor .erow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;}
+  .fp-editor .erow label{font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);font-weight:600;}
+  .fp-editor input[type=text],.fp-editor input[type=number],.fp-editor select,.fp-editor textarea{
+    border:1px solid var(--line);border-radius:9px;padding:7px 9px;font-size:13px;background:var(--card);color:var(--charcoal);font-family:inherit;width:100%;}
+  .fp-editor textarea{resize:vertical;min-height:46px;}
+  .shape-row{display:flex;gap:6px;flex-wrap:wrap;}
+  .shape-row button{flex:1;min-width:54px;border:1px solid var(--line);background:var(--ivory);border-radius:9px;padding:7px 4px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10px;color:var(--muted);transition:.15s;}
+  .shape-row button.on{border-color:var(--sage-deep);background:#eef3e8;color:var(--sage-deep);}
+  .shape-row button svg{width:22px;height:16px;}
+  .stepper{display:flex;align-items:center;gap:0;border:1px solid var(--line);border-radius:9px;overflow:hidden;}
+  .stepper button{border:0;background:var(--ivory);width:30px;height:30px;cursor:pointer;font-size:16px;color:var(--charcoal);}
+  .stepper button:hover{background:#f1f4ec;}
+  .stepper .val{min-width:40px;text-align:center;font-weight:700;font-size:13px;}
+  .assign-list{display:flex;flex-direction:column;gap:5px;max-height:170px;overflow:auto;margin:6px 0 2px;}
+  .assign-list .ar{display:flex;align-items:center;justify-content:space-between;gap:6px;background:var(--ivory);border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:12.5px;}
+  .assign-list .ar .x{border:0;background:none;color:var(--muted);cursor:pointer;font-size:14px;}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--card);}
+  .seg button{border:0;background:transparent;padding:7px 14px;font-size:12.5px;font-weight:600;color:var(--muted);cursor:pointer;}
+  .seg button.on{background:var(--charcoal);color:#fff;}
+  @media(max-width:820px){ .fp-grid{grid-template-columns:1fr;} .fp-editor{position:static;} }
+
   /* ----------  Modal  ---------- */
   .modal-back{position:fixed;inset:0;background:rgba(59,58,56,.42);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;z-index:100;padding:18px;}
   .modal-back.open{display:flex;animation:fade .15s;}
@@ -327,7 +399,7 @@
   </main>
 
   <footer class="foot">
-    Made with <span class="heart">&#10084;</span> in Everly &middot; your data is stored privately in this browser only.
+    Made with <span class="heart">&#10084;</span> for Bunny's Big Day &middot; your data is stored privately in this browser only.
   </footer>
 </div>
 
@@ -347,7 +419,7 @@
 /* ============================================================
    1. CONSTANTS & STORAGE
    ============================================================ */
-const STORE_KEY = "everlyWeddingPlanner.v1";
+const STORE_KEY = "bunnysBigDay.v1";
 
 const TABS = [
   ["overview","Overview","♥"],
@@ -435,10 +507,10 @@ function demoData(){
   const wd = (()=>{ const d=new Date(); d.setDate(d.getDate()+180); return d.toISOString().slice(0,10); })();
   const g = (name,group,side,rsvp,plus,diet,meal,table,notes)=>({id:uid(),name,group,side,rsvp,plusOne:plus,dietary:diet||"",meal:meal||"",table:table||"",notes:notes||""});
   return {
-    setup:{ couple:"Olivia & Ethan", date:wd, guestGoal:120, budget:42000, vibe:"Romantic Garden", city:"Asheville, NC", ceremonyEnd:"16:30" },
+    setup:{ couple:"Sahib & Sarah", date:wd, guestGoal:120, budget:42000, vibe:"Romantic Garden", city:"Asheville, NC", ceremonyEnd:"16:30" },
     guests:[
-      g("Olivia Hart","Couple","Bride","Attending",false,"","Vegetarian","Sweethearts",""),
-      g("Ethan Cole","Couple","Groom","Attending",false,"","Chicken","Sweethearts",""),
+      g("Sahib","Couple","Groom","Attending",false,"","Chicken","Head Table",""),
+      g("Sarah","Couple","Bride","Attending",false,"","Vegetarian","Head Table",""),
       g("Margaret Hart","Hart Family","Family","Attending",false,"Gluten-free","Fish","Table 1","Mother of the bride"),
       g("Robert Hart","Hart Family","Family","Attending",true,"","Chicken","Table 1","Father of the bride"),
       g("Daniel Cole","Cole Family","Family","Attending",true,"","Chicken","Table 2","Father of the groom"),
@@ -456,13 +528,23 @@ function demoData(){
       g("Ava Thompson","Neighbors","Other","Awaiting Response",false,"","","",""),
       g("Mason Clark","Cole Family","Family","Attending",false,"","Chicken","Table 2",""),
     ],
+    // tables carry their own visual layout: shape, position (x,y on the canvas),
+    // body size (w,h) and rotation. computeSeatPositions() draws chairs around them.
     tables:[
-      {id:uid(),name:"Sweethearts",capacity:2,notes:"Couple's table, head of room"},
-      {id:uid(),name:"Table 1",capacity:8,notes:"Bride's immediate family"},
-      {id:uid(),name:"Table 2",capacity:8,notes:"Groom's immediate family"},
-      {id:uid(),name:"Table 3",capacity:8,notes:"Bridesmaids & friends"},
-      {id:uid(),name:"Table 4",capacity:8,notes:"Groomsmen"},
-      {id:uid(),name:"Table 5",capacity:8,notes:"Extended family"},
+      tbl("Head Table","head",2, 470,40, 260,70, 0,"Couple's table, head of room"),
+      tbl("Table 1","round",8, 120,200, 120,120, 0,"Bride's immediate family"),
+      tbl("Table 2","round",8, 360,210, 120,120, 0,"Groom's immediate family"),
+      tbl("Table 3","round",8, 620,210, 120,120, 0,"Bridesmaids & friends"),
+      tbl("Table 4","oval",8, 880,200, 170,110, 0,"Groomsmen"),
+      tbl("Table 5","round",8, 120,470, 120,120, 0,"Extended family"),
+      tbl("Table 6","square",8, 880,470, 130,130, 0,"Friends & plus-ones"),
+    ],
+    // non-seating fixtures: dance floor, stage, bar, etc.
+    fixtures:[
+      fx("Dance Floor","floor", 380,420, 220,180),
+      fx("DJ / Stage","stage", 640,470, 130,90),
+      fx("Bar","bar", 470,640, 180,70),
+      fx("Gifts","gift", 120,650, 120,60),
     ],
     budget:[
       bItem("Venue","Maple Grove Estate",16000,15500,5000,"","yes","Includes ceremony + reception sites"),
@@ -535,6 +617,8 @@ function demoData(){
     ],
   };
   // local builders (closure helpers)
+  function tbl(name,shape,capacity,x,y,w,h,rot,notes){return {id:uid(),name,shape,capacity,x,y,w,h,rot:rot||0,notes:notes||""};}
+  function fx(label,type,x,y,w,h){return {id:uid(),label,type,x,y,w,h};}
   function bItem(category,item,est,actual,deposit,dueDate,paid,notes){return {id:uid(),category,item,est:est,actual:actual,deposit:deposit,dueDate:dueDate||"",paid:paid||"no",notes:notes||""};}
   function tItem(time,event,location,person,duration,priority,complete,notes){return {id:uid(),time,event,location,person:person||"",duration:duration||0,priority:priority||"Medium",complete:!!complete,notes:notes||""};}
   function vc(category,name,price,pkg,deposit,availability,contract,rating,comm,pros,cons,redFlags,favorite,notes){return {id:uid(),category,name,price,pkg,deposit,availability,contract,rating,comm,pros,cons,redFlags,favorite:!!favorite,notes};}
@@ -965,38 +1049,263 @@ function deleteGuest(id){
 /* ============================================================
    13. SEATING CHART TAB
    ============================================================ */
-let dragGuestId=null;
+let dragGuestId=null;          // for the list-view HTML5 drag
+let seatingView="plan";        // "plan" (visual floor plan) | "list"
+let selectedFp=null;           // {kind:"table"|"fixture", id} currently selected on the canvas
+let fpZoom=1;                  // floor-plan zoom factor
+
+const TABLE_SHAPES=[["round","Round"],["oval","Oval"],["square","Square"],["rect","Rect"],["head","Head"]];
+const FIXTURE_TYPES=[["floor","Dance Floor"],["stage","Stage / DJ"],["bar","Bar"],["gift","Gift Table"],["other","Other"]];
+
+const clampN=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+function firstName(name){ const f=String(name||"").trim().split(/\s+/)[0]||""; return f.length>7?f.slice(0,6)+"…":f; }
+function uniqueTableName(){ const names=new Set(DB.tables.map(t=>t.name)); let i=DB.tables.length+1; while(names.has("Table "+i)) i++; return "Table "+i; }
+function svgWrap(inner){ return `<span class="gly"><svg viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.6">${inner}</svg></span>`; }
+function shapeGlyph(s){ return svgWrap(({round:'<circle cx="12" cy="9" r="6.5"/>',oval:'<ellipse cx="12" cy="9" rx="9" ry="5.5"/>',square:'<rect x="5.5" y="2.5" width="13" height="13" rx="2"/>',rect:'<rect x="2.5" y="4" width="19" height="10" rx="2"/>',head:'<rect x="2.5" y="6.5" width="19" height="5" rx="2"/>'})[s]||''); }
+function fxGlyph(){ return svgWrap('<rect x="3" y="3" width="18" height="12" rx="2" stroke-dasharray="3 2"/>'); }
+function stepper(dec,val,inc){ return `<span class="stepper"><button type="button" onclick="${dec}">&minus;</button><span class="val">${val}</span><button type="button" onclick="${inc}">&plus;</button></span>`; }
+
+/* Distribute n chair positions around a table body of size w×h, returning {x,y}
+   offsets relative to the body's center. Round/oval use an ellipse; rectangular
+   shapes walk evenly around the perimeter and push each chair outward. */
+function computeSeatPositions(shape,w,h,n){
+  n=Math.max(1,Math.round(n)); const gap=17, out=[];
+  if(shape==="head"){
+    // a head/sweetheart table seats everyone along the back (top) edge, facing the room
+    const y=-h/2-gap;
+    for(let i=0;i<n;i++){ out.push({x: n===1?0 : -w/2 + (i+0.5)*(w/n), y}); }
+    return out;
+  }
+  if(shape==="round"||shape==="oval"){
+    const rx=w/2+gap, ry=h/2+gap;
+    for(let i=0;i<n;i++){ const a=-Math.PI/2 + i*2*Math.PI/n; out.push({x:rx*Math.cos(a), y:ry*Math.sin(a)}); }
+    return out;
+  }
+  const W=w,H=h,per=2*(W+H),step=per/n;
+  for(let i=0;i<n;i++){
+    let d=((i+0.5)*step)%per, x,y,nx,ny;
+    if(d<W){ x=-W/2+d; y=-H/2; nx=0; ny=-1; }
+    else if(d<W+H){ x=W/2; y=-H/2+(d-W); nx=1; ny=0; }
+    else if(d<2*W+H){ x=W/2-(d-W-H); y=H/2; nx=0; ny=1; }
+    else { x=-W/2; y=H/2-(d-2*W-H); nx=-1; ny=0; }
+    out.push({x:x+nx*gap, y:y+ny*gap});
+  }
+  return out;
+}
+
 function renderSeating(){
   const panel=$("#tab-seating");
   const attending=DB.guests.filter(g=>g.rsvp==="Attending");
   const unassigned=attending.filter(g=>!g.table);
+  // remember scroll position so stepper clicks don't jump the canvas
+  const wrapOld=$("#fpWrap"); const sx=wrapOld?wrapOld.scrollLeft:0, sy=wrapOld?wrapOld.scrollTop:0;
   panel.innerHTML=`
     <div class="section-head">
-      <div><h2>Seating Chart</h2><div class="sub">Drag guests onto tables, or use the dropdowns on mobile. Only attending guests need a seat.</div></div>
-      <div class="toolbar"><button class="btn primary" onclick="editTable()">&#43; Add Table</button></div>
-    </div>
-
-    ${unassigned.length?alert("warn",`${unassigned.length} attending guest${unassigned.length>1?"s have":" has"} no table yet.`):alert("good","Every attending guest has a seat. ✨")}
-
-    <div class="card unassigned-pool" style="margin-bottom:16px;" id="pool"
-         ondragover="event.preventDefault()" ondrop="dropToPool(event)">
-      <h3 style="font-size:16px;margin-bottom:9px;">Unassigned attending guests <span style="color:var(--muted);font-size:12px;font-weight:600;">(${unassigned.length})</span></h3>
-      <div class="pool-list" id="poolList">
-        ${unassigned.length? unassigned.map(g=>poolChip(g)).join("") : '<span class="note-line">All attending guests are seated.</span>'}
+      <div><h2>Seating Chart</h2><div class="sub">Design your room visually — add tables of any shape, drag to arrange, and seat your guests.</div></div>
+      <div class="toolbar">
+        <span class="seg">
+          <button class="${seatingView==='plan'?'on':''}" onclick="setSeatingView('plan')">&#9638; Floor plan</button>
+          <button class="${seatingView==='list'?'on':''}" onclick="setSeatingView('list')">&#9776; List</button>
+        </span>
       </div>
     </div>
+    ${unassigned.length?alert("warn",`${unassigned.length} attending guest${unassigned.length>1?"s have":" has"} no table yet.`):alert("good","Every attending guest has a seat. ✨")}
+    ${ seatingView==="plan" ? fpHTML(attending) : listHTML(attending,unassigned) }
+  `;
+  if(seatingView==="plan"){
+    const wrap=$("#fpWrap"); if(wrap){ wrap.scrollLeft=sx; wrap.scrollTop=sy; }
+    attachFpDrag(); applyFpZoom();
+  }
+}
+function setSeatingView(v){ seatingView=v; selectedFp=null; renderSeating(); }
 
-    <div class="seat-grid" id="seatGrid">
-      ${DB.tables.length? DB.tables.map(t=>tableCard(t,attending)).join("") : `<div class="empty card">No tables yet — add your first table.</div>`}
+/* ----- floor-plan view ----- */
+function fpHTML(attending){
+  return `
+    <div class="fp-toolbar">
+      <span class="lbl">Add table</span>
+      <div class="grp">${TABLE_SHAPES.map(([s,lbl])=>`<button class="add-btn" title="Add ${lbl} table" onclick="addTable('${s}')">${shapeGlyph(s)}${lbl}</button>`).join("")}</div>
+      <span class="sep"></span>
+      <span class="lbl">Add element</span>
+      <div class="grp">${FIXTURE_TYPES.map(([t,lbl])=>`<button class="add-btn" onclick="addFixture('${t}')">${fxGlyph()}${lbl}</button>`).join("")}</div>
+      <span class="sep"></span>
+      <div class="grp"><span class="lbl">Zoom</span>
+        <button class="add-btn" onclick="fpZoomStep(-0.1)" aria-label="Zoom out">&minus;</button>
+        <span id="fpZoomVal" style="font-weight:700;font-size:12px;min-width:40px;text-align:center;">100%</span>
+        <button class="add-btn" onclick="fpZoomStep(0.1)" aria-label="Zoom in">&plus;</button>
+        <button class="add-btn" onclick="fpZoomReset()">Reset</button>
+      </div>
     </div>
-
-    <details class="help"><summary>How drag &amp; drop and the family view work</summary>
-      Drag a guest chip onto any table to seat them, or drag them back to the pool to unseat.
-      On touch devices use the dropdown on each chip / row instead. The <b>group</b> shown on each chip is the guest's
-      household — seat people sharing a group together to keep families at the same table.
+    <div class="fp-grid">
+      <div class="fp-stage-wrap" id="fpWrap">
+        <div class="fp-canvas" id="fpCanvas">
+          ${DB.fixtures.map(fxEl).join("")}
+          ${DB.tables.map(t=>tableEl(t)).join("")}
+        </div>
+      </div>
+      <div class="fp-editor" id="fpEditor">${fpEditorHTML(attending)}</div>
+    </div>
+    <details class="help" style="margin-top:10px;"><summary>How the floor-plan builder works</summary>
+      Click any table or element to select it, then use the panel to change its shape, size, seat count and guests.
+      Drag tables and elements to arrange your room. Chairs fill in the order guests are seated; the couple's chairs
+      show in blush. Switch to <b>List</b> view for a simple, fully tap-friendly seating tool on small screens.
     </details>
   `;
-  enableSeatDnD();
+}
+function tableEl(t){
+  const seated=DB.guests.filter(g=>g.table===t.name);
+  const cap=Math.max(1,num(t.capacity));
+  const over=seated.length>cap;
+  const w=num(t.w), h=num(t.h), cx=w/2, cy=h/2;
+  const seats=computeSeatPositions(t.shape,w,h,cap);
+  const sel=selectedFp&&selectedFp.kind==="table"&&selectedFp.id===t.id;
+  const seatEls=seats.map((p,i)=>{
+    const g=seated[i]; const couple=g&&g.group==="Couple";
+    return `<div class="fp-seat ${g?'filled':''} ${couple?'couple':''}" style="left:${(cx+p.x-13).toFixed(1)}px;top:${(cy+p.y-13).toFixed(1)}px" title="${g?esc(g.name):'Empty seat'}">${g?`<span>${esc(firstName(g.name))}</span>`:''}</div>`;
+  }).join("");
+  return `<div class="fp-item ${over?'over':''} ${sel?'selected':''}" data-kind="table" data-id="${t.id}" style="left:${num(t.x)}px;top:${num(t.y)}px;width:${w}px;height:${h}px;">
+    <div class="fp-top ${t.shape}"><div class="fp-name">${esc(t.name)}</div><div class="fp-sub">${seated.length}/${cap}${over?` &middot; +${seated.length-cap}`:''}</div></div>
+    ${seatEls}
+  </div>`;
+}
+function fxEl(f){
+  const sel=selectedFp&&selectedFp.kind==="fixture"&&selectedFp.id===f.id;
+  return `<div class="fp-fx ${f.type} ${sel?'selected':''}" data-kind="fixture" data-id="${f.id}" style="left:${num(f.x)}px;top:${num(f.y)}px;width:${num(f.w)}px;height:${num(f.h)}px;">${esc(f.label)}</div>`;
+}
+function fpEditorHTML(attending){
+  if(!selectedFp) return `<h3>Design your space</h3>
+    <div class="hint">Add tables and elements from the toolbar above, then click any of them here to edit its shape, size, seats and guests. Drag to rearrange the room.</div>
+    <div class="hint" style="margin:0">${seatLegend()}</div>`;
+  if(selectedFp.kind==="fixture") return fixtureEditorHTML();
+  const t=DB.tables.find(x=>x.id===selectedFp.id);
+  if(!t){ selectedFp=null; return fpEditorHTML(attending); }
+  const seated=DB.guests.filter(g=>g.table===t.name);
+  const cap=Math.max(1,num(t.capacity));
+  const movable=DB.guests.filter(g=>g.table!==t.name);
+  const linked=(t.shape==="round"||t.shape==="square");
+  return `
+    <h3>Table</h3><div class="hint">Shape it, size it, and seat your guests.</div>
+    <div class="erow"><label for="fpName">Name</label></div>
+    <input type="text" id="fpName" value="${esc(t.name)}" oninput="fpRename('${t.id}',this.value)" />
+    <div class="erow" style="margin-top:12px"><label>Shape</label></div>
+    <div class="shape-row">${TABLE_SHAPES.map(([s,lbl])=>`<button class="${t.shape===s?'on':''}" onclick="fpSetShape('${t.id}','${s}')">${shapeGlyph(s)}<span>${lbl}</span></button>`).join("")}</div>
+    ${ linked
+      ? `<div class="erow" style="margin-top:12px"><label>Size</label>${stepper(`fpSize('${t.id}',-10)`,num(t.w)+'px',`fpSize('${t.id}',10)`)}</div>`
+      : `<div class="erow" style="margin-top:12px"><label>Width</label>${stepper(`fpDim('${t.id}','w',-10)`,num(t.w)+'px',`fpDim('${t.id}','w',10)`)}</div>
+         <div class="erow"><label>Height</label>${stepper(`fpDim('${t.id}','h',-10)`,num(t.h)+'px',`fpDim('${t.id}','h',10)`)}</div>` }
+    <div class="erow"><label>Seats</label>${stepper(`fpSeats('${t.id}',-1)`,cap,`fpSeats('${t.id}',1)`)}</div>
+    <div class="erow" style="margin-top:6px"><label>Seated (${seated.length}/${cap})</label></div>
+    <div class="assign-list">
+      ${seated.length? seated.map(g=>`<div class="ar"><span>${esc(g.name)}${g.group==="Couple"?' &#128156;':''}${g.rsvp!=='Attending'?` <span class="chip amber" style="font-size:10px">${esc(g.rsvp)}</span>`:''}</span><button class="x" title="Unseat" onclick="assignGuest('${g.id}','')">&#10005;</button></div>`).join("") : '<div class="hint" style="margin:0">No one seated here yet.</div>'}
+    </div>
+    <select id="fpAssign" aria-label="Seat a guest" onchange="if(this.value){seatGuest(this.value,'${t.id}');}">
+      <option value="">&#43; Seat a guest…</option>
+      ${movable.map(g=>`<option value="${g.id}">${esc(g.name)}${g.table?` (from ${esc(g.table)})`:''}${g.rsvp!=='Attending'?` · ${esc(g.rsvp)}`:''}</option>`).join("")}
+    </select>
+    <div class="erow" style="margin-top:12px"><label for="fpNotes">Notes</label></div>
+    <textarea id="fpNotes" oninput="fpNotes('${t.id}',this.value)">${esc(t.notes||"")}</textarea>
+    <div style="margin-top:12px"><button class="btn danger sm" onclick="deleteTable('${t.id}')">&#128465; Delete table</button></div>`;
+}
+function fixtureEditorHTML(){
+  const f=DB.fixtures.find(x=>x.id===selectedFp.id);
+  if(!f){ selectedFp=null; return fpEditorHTML(DB.guests.filter(g=>g.rsvp==="Attending")); }
+  return `<h3>Element</h3><div class="hint">A non-seating area such as a dance floor, stage or bar.</div>
+    <div class="erow"><label>Label</label></div>
+    <input type="text" value="${esc(f.label)}" oninput="fxRename('${f.id}',this.value)" />
+    <div class="erow" style="margin-top:12px"><label>Type</label></div>
+    <select onchange="fxSetType('${f.id}',this.value)">${FIXTURE_TYPES.map(([tp,lbl])=>`<option value="${tp}" ${f.type===tp?'selected':''}>${lbl}</option>`).join("")}</select>
+    <div class="erow" style="margin-top:12px"><label>Width</label>${stepper(`fxDim('${f.id}','w',-10)`,num(f.w)+'px',`fxDim('${f.id}','w',10)`)}</div>
+    <div class="erow"><label>Height</label>${stepper(`fxDim('${f.id}','h',-10)`,num(f.h)+'px',`fxDim('${f.id}','h',10)`)}</div>
+    <div style="margin-top:12px"><button class="btn danger sm" onclick="deleteFixture('${f.id}')">&#128465; Delete element</button></div>`;
+}
+function seatLegend(){ return `Legend &middot; <b style="color:var(--sage-deep)">&#9679;</b> seated &nbsp; <b style="color:var(--blush-deep)">&#9679;</b> couple &nbsp; <b style="color:#bbae97">&#9675;</b> empty`; }
+
+/* ----- floor-plan mutations ----- */
+function addTable(shape){
+  const base=({round:[120,120],oval:[170,110],square:[120,120],rect:[180,100],head:[240,70]})[shape]||[120,120];
+  const n=DB.tables.length;
+  const t={id:uid(),name:uniqueTableName(),shape,capacity:shape==="head"?2:8,x:140+(n%5)*30,y:130+(n%4)*30,w:base[0],h:base[1],rot:0,notes:""};
+  DB.tables.push(t); selectedFp={kind:"table",id:t.id}; save(); renderSeating(); toast("Table added","good");
+}
+function addFixture(type){
+  const label=({floor:"Dance Floor",stage:"DJ / Stage",bar:"Bar",gift:"Gifts",other:"Area"})[type]||"Area";
+  const base=({floor:[200,160],stage:[130,90],bar:[180,70],gift:[120,60],other:[140,90]})[type]||[140,90];
+  const f={id:uid(),label,type,x:220,y:200,w:base[0],h:base[1]};
+  DB.fixtures.push(f); selectedFp={kind:"fixture",id:f.id}; save(); renderSeating(); toast(label+" added","good");
+}
+function fpRename(id,val){
+  const t=DB.tables.find(x=>x.id===id); if(!t) return;
+  const old=t.name; t.name=val;
+  DB.guests.forEach(g=>{ if(g.table===old) g.table=val; }); // keep seating in sync
+  save();
+  const el=document.querySelector(`.fp-item[data-id="${id}"] .fp-name`); if(el) el.textContent=val; // live, no re-render (keeps focus)
+}
+function fpNotes(id,val){ const t=DB.tables.find(x=>x.id===id); if(t){ t.notes=val; save(); } }
+function fpSetShape(id,shape){
+  const t=DB.tables.find(x=>x.id===id); if(!t) return;
+  t.shape=shape;
+  if(shape==="round"||shape==="square"){ const s=Math.min(num(t.w),num(t.h))||120; t.w=s; t.h=s; }
+  save(); renderSeating();
+}
+function fpSize(id,d){ const t=DB.tables.find(x=>x.id===id); if(!t) return; const s=clampN(num(t.w)+d,60,420); t.w=s; t.h=s; save(); renderSeating(); }
+function fpDim(id,dim,d){ const t=DB.tables.find(x=>x.id===id); if(!t) return; t[dim]=clampN(num(t[dim])+d,50,560); save(); renderSeating(); }
+function fpSeats(id,d){ const t=DB.tables.find(x=>x.id===id); if(!t) return; t.capacity=clampN(num(t.capacity)+d,1,30); save(); renderSeating(); }
+function seatGuest(gid,tid){ const t=DB.tables.find(x=>x.id===tid); assignGuest(gid, t?t.name:""); }
+function fxRename(id,val){ const f=DB.fixtures.find(x=>x.id===id); if(!f) return; f.label=val; save(); const el=document.querySelector(`.fp-fx[data-id="${id}"]`); if(el) el.textContent=val; }
+function fxSetType(id,val){ const f=DB.fixtures.find(x=>x.id===id); if(f){ f.type=val; save(); renderSeating(); } }
+function fxDim(id,dim,d){ const f=DB.fixtures.find(x=>x.id===id); if(f){ f[dim]=clampN(num(f[dim])+d,40,720); save(); renderSeating(); } }
+function deleteFixture(id){
+  const f=DB.fixtures.find(x=>x.id===id); if(!f) return;
+  confirmAction(`Delete the "${f.label}" element?`,()=>{ DB.fixtures=DB.fixtures.filter(x=>x.id!==id); selectedFp=null; save(); renderSeating(); toast("Element deleted","bad"); });
+}
+
+/* ----- zoom (uses CSS zoom so the scroll area grows with the content) ----- */
+function applyFpZoom(){ const c=$("#fpCanvas"); if(c) c.style.zoom=fpZoom; const v=$("#fpZoomVal"); if(v) v.textContent=Math.round(fpZoom*100)+"%"; }
+function fpZoomStep(d){ fpZoom=clampN(Math.round((fpZoom+d)*10)/10,0.5,1.6); applyFpZoom(); }
+function fpZoomReset(){ fpZoom=1; applyFpZoom(); }
+
+/* ----- pointer drag for tables & fixtures (works with mouse and touch) ----- */
+function attachFpDrag(){
+  const canvas=$("#fpCanvas"); if(!canvas) return;
+  let drag=null;
+  canvas.addEventListener("pointerdown",e=>{
+    const item=e.target.closest(".fp-item,.fp-fx");
+    if(!item){ if(selectedFp){ selectedFp=null; renderSeating(); } return; }
+    if(e.target.closest("button,select,input,textarea")) return;
+    const kind=item.dataset.kind, id=item.dataset.id;
+    const rec=kind==="table"?DB.tables.find(t=>t.id===id):DB.fixtures.find(f=>f.id===id);
+    if(!rec) return;
+    drag={item,rec,kind,id,startX:e.clientX,startY:e.clientY,ox:num(rec.x),oy:num(rec.y),moved:false,nx:num(rec.x),ny:num(rec.y)};
+    try{ item.setPointerCapture(e.pointerId); }catch(_){}
+    item.classList.add("dragging");
+  });
+  canvas.addEventListener("pointermove",e=>{
+    if(!drag) return;
+    const dx=(e.clientX-drag.startX)/fpZoom, dy=(e.clientY-drag.startY)/fpZoom;
+    if(Math.abs(dx)>3||Math.abs(dy)>3) drag.moved=true;
+    drag.nx=Math.max(0,Math.round(drag.ox+dx)); drag.ny=Math.max(0,Math.round(drag.oy+dy));
+    drag.item.style.left=drag.nx+"px"; drag.item.style.top=drag.ny+"px";
+  });
+  const end=()=>{
+    if(!drag) return;
+    drag.item.classList.remove("dragging");
+    if(drag.moved){ drag.rec.x=drag.nx; drag.rec.y=drag.ny; save(); }
+    selectedFp={kind:drag.kind,id:drag.id};   // a click (no move) just selects
+    drag=null; renderSeating();
+  };
+  canvas.addEventListener("pointerup",end);
+  canvas.addEventListener("pointercancel",end);
+}
+
+/* ----- list view (tap-friendly fallback) ----- */
+function listHTML(attending,unassigned){
+  return `
+    <div class="toolbar" style="margin-bottom:12px"><button class="btn primary" onclick="editTable()">&#43; Add Table</button></div>
+    <div class="card unassigned-pool" style="margin-bottom:16px;" id="pool" ondragover="event.preventDefault()" ondrop="dropToPool(event)">
+      <h3 style="font-size:16px;margin-bottom:9px;">Unassigned attending guests <span style="color:var(--muted);font-size:12px;font-weight:600;">(${unassigned.length})</span></h3>
+      <div class="pool-list" id="poolList">${unassigned.length? unassigned.map(g=>poolChip(g)).join("") : '<span class="note-line">All attending guests are seated.</span>'}</div>
+    </div>
+    <div class="seat-grid" id="seatGrid">${DB.tables.length? DB.tables.map(t=>tableCard(t,attending)).join("") : `<div class="empty card">No tables yet — add your first table.</div>`}</div>`;
 }
 function poolChip(g){
   return `<span class="g" draggable="true" data-id="${g.id}" ondragstart="dragStart(event,'${g.id}')">
@@ -1048,7 +1357,7 @@ function editTable(id){
       Object.assign(t,vals);
       // keep guest assignments in sync if the table was renamed
       if(oldName!==vals.name) DB.guests.forEach(g=>{ if(g.table===oldName) g.table=vals.name; });
-    } else DB.tables.push(Object.assign({id:uid()},vals));
+    } else DB.tables.push(Object.assign({id:uid(),shape:"round",x:140,y:140,w:120,h:120,rot:0},vals));
     save(); renderSeating(); toast(id?"Table updated":"Table added","good");
   });
 }
@@ -1643,9 +1952,19 @@ function confirmReset(){
 function normalize(d){
   d=d||{};
   d.setup=Object.assign({couple:"",date:"",guestGoal:"",budget:"",vibe:"",city:"",ceremonyEnd:""},d.setup||{});
-  ["guests","tables","budget","timeline","vendorCompare","vendors","tasks"].forEach(k=>{ if(!Array.isArray(d[k])) d[k]=[]; });
+  ["guests","tables","budget","timeline","vendorCompare","vendors","tasks","fixtures"].forEach(k=>{ if(!Array.isArray(d[k])) d[k]=[]; });
   // backfill ids
-  ["guests","tables","budget","timeline","vendorCompare","vendors","tasks"].forEach(k=>d[k].forEach(r=>{ if(!r.id) r.id=uid(); }));
+  ["guests","tables","budget","timeline","vendorCompare","vendors","tasks","fixtures"].forEach(k=>d[k].forEach(r=>{ if(!r.id) r.id=uid(); }));
+  // backfill floor-plan layout fields on tables imported from older versions
+  d.tables.forEach((t,i)=>{
+    if(!t.shape) t.shape="round";
+    if(t.w==null) t.w = t.shape==="head"?240:t.shape==="oval"?170:t.shape==="rect"?180:120;
+    if(t.h==null) t.h = t.shape==="head"?70:t.shape==="oval"?110:t.shape==="rect"?100:120;
+    if(t.x==null) t.x = 120+(i%5)*180;
+    if(t.y==null) t.y = 110+Math.floor(i/5)*200;
+    if(t.rot==null) t.rot=0;
+    if(t.capacity==null) t.capacity=8;
+  });
   return d;
 }
 function init(){
